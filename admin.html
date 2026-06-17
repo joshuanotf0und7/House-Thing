@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>House Tracker Admin</title>
+
+<style>
+body{
+    font-family:Arial,sans-serif;
+    max-width:900px;
+    margin:auto;
+    padding:20px;
+}
+
+h1{
+    text-align:center;
+}
+
+#addRoomSection{
+    margin-bottom:20px;
+}
+
+input{
+    padding:8px;
+    font-size:16px;
+}
+
+button{
+    padding:8px 12px;
+    cursor:pointer;
+}
+
+.roomCard{
+    border:1px solid #000;
+    border-radius:8px;
+    padding:12px;
+    margin-bottom:12px;
+}
+
+.roomHeader{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+}
+
+.userList{
+    margin-top:10px;
+    padding-left:20px;
+}
+
+.emptyRoom{
+    color:gray;
+    font-style:italic;
+}
+</style>
+</head>
+<body>
+
+<h1>House Tracker Admin</h1>
+
+<div id="addRoomSection">
+    <input id="roomInput" placeholder="Room Name">
+    <button onclick="addRoom()">Add Room</button>
+</div>
+
+<div id="roomsContainer"></div>
+
+<script type="module">
+
+import { createClient }
+from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+const SUPABASE_URL = "https://hsvgztoeobldmuebckvr.supabase.co"
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhzdmd6dG9lb2JsZG11ZWJja3ZyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTU0NzMsImV4cCI6MjA5NzI5MTQ3M30.IiWcyfNBsDZTr5_8R7Sa-RvY_O-VOlK1UTp0bgn6Id8"
+
+const supabase =
+createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+)
+
+window.addRoom = addRoom
+
+loadEverything()
+
+supabase
+.channel("room_updates")
+.on(
+    "postgres_changes",
+    {
+        event:"*",
+        schema:"public",
+        table:"rooms"
+    },
+    loadEverything
+)
+.subscribe()
+
+supabase
+.channel("user_updates")
+.on(
+    "postgres_changes",
+    {
+        event:"*",
+        schema:"public",
+        table:"users"
+    },
+    loadEverything
+)
+.subscribe()
+
+async function addRoom(){
+
+    const input =
+    document.getElementById("roomInput")
+
+    const room =
+    input.value.trim()
+
+    if(!room) return
+
+    const { error } =
+    await supabase
+    .from("rooms")
+    .insert({
+        room_name: room
+    })
+
+    if(error){
+        alert(error.message)
+        return
+    }
+
+    input.value = ""
+
+    loadEverything()
+}
+
+async function deleteRoom(roomName){
+
+    const confirmed =
+    confirm(
+        `Delete "${roomName}"?`
+    )
+
+    if(!confirmed) return
+
+    await supabase
+    .from("users")
+    .update({
+        room:"NA"
+    })
+    .eq("room",roomName)
+
+    await supabase
+    .from("rooms")
+    .delete()
+    .eq("room_name",roomName)
+
+    loadEverything()
+}
+
+async function loadEverything(){
+
+    const roomResult =
+    await supabase
+    .from("rooms")
+    .select("*")
+    .order("room_name")
+
+    const userResult =
+    await supabase
+    .from("users")
+    .select("*")
+
+    const rooms =
+    roomResult.data || []
+
+    const users =
+    userResult.data || []
+
+    renderRooms(
+        rooms,
+        users
+    )
+}
+
+function renderRooms(
+    rooms,
+    users
+){
+
+    const container =
+    document.getElementById(
+        "roomsContainer"
+    )
+
+    container.innerHTML = ""
+
+    const allRooms = [
+        ...rooms.map(
+            r => r.room_name
+        ),
+        "NA"
+    ]
+
+    allRooms.forEach(roomName => {
+
+        const roomUsers =
+        users.filter(
+            u => u.room === roomName
+        )
+
+        const card =
+        document.createElement("div")
+
+        card.className =
+        "roomCard"
+
+        const header =
+        document.createElement("div")
+
+        header.className =
+        "roomHeader"
+
+        const title =
+        document.createElement("h2")
+
+        title.textContent =
+        `${roomName} (${roomUsers.length} User${roomUsers.length === 1 ? "" : "s"})`
+
+        header.appendChild(title)
+
+        if(roomName !== "NA"){
+
+            const delBtn =
+            document.createElement(
+                "button"
+            )
+
+            delBtn.textContent =
+            "Delete Room"
+
+            delBtn.onclick =
+            () =>
+            deleteRoom(
+                roomName
+            )
+
+            header.appendChild(
+                delBtn
+            )
+        }
+
+        card.appendChild(
+            header
+        )
+
+        if(roomUsers.length === 0){
+
+            const empty =
+            document.createElement(
+                "div"
+            )
+
+            empty.className =
+            "emptyRoom"
+
+            empty.textContent =
+            "NA"
+
+            card.appendChild(
+                empty
+            )
+
+        }else{
+
+            const list =
+            document.createElement(
+                "ul"
+            )
+
+            list.className =
+            "userList"
+
+            roomUsers.forEach(user => {
+
+                const li =
+                document.createElement(
+                    "li"
+                )
+
+                li.textContent =
+                user.name
+
+                list.appendChild(
+                    li
+                )
+
+            })
+
+            card.appendChild(
+                list
+            )
+        }
+
+        container.appendChild(
+            card
+        )
+    })
+}
+
+</script>
+
+</body>
+</html>
