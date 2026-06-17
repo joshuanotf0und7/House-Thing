@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>House Tracker</title>
+
+<style>
+body{
+    font-family:Arial,sans-serif;
+    text-align:center;
+    padding:20px;
+}
+
+button{
+    margin:5px;
+    padding:10px;
+    font-size:16px;
+    cursor:pointer;
+}
+
+.roomBtn{
+    display:block;
+    width:250px;
+    margin:auto;
+    margin-top:10px;
+}
+</style>
+</head>
+<body>
+
+<h1>House Tracker</h1>
+
+<div id="joinSection">
+    <input id="nameInput" placeholder="Your Name">
+    <button onclick="join()">Join</button>
+</div>
+
+<div id="mainSection" style="display:none;">
+    <h2 id="welcome"></h2>
+
+    <h3>Current Room:</h3>
+    <p id="currentRoom">NA</p>
+
+    <h3>Select Room</h3>
+    <div id="rooms"></div>
+</div>
+
+<script type="module">
+
+import { createClient }
+from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+const SUPABASE_URL = "https://hsvgztoeobldmuebckvr.supabase.co"
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhzdmd6dG9lb2JsZG11ZWJja3ZyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTU0NzMsImV4cCI6MjA5NzI5MTQ3M30.IiWcyfNBsDZTr5_8R7Sa-RvY_O-VOlK1UTp0bgn6Id8"
+
+const supabase =
+createClient(SUPABASE_URL,SUPABASE_KEY)
+
+let userId =
+localStorage.getItem("tracker_id")
+
+let userName =
+localStorage.getItem("tracker_name")
+
+if(userId && userName){
+    start()
+}
+
+async function join(){
+
+    const name =
+    document.getElementById("nameInput")
+    .value.trim()
+
+    if(!name) return
+
+    userId = crypto.randomUUID()
+
+    localStorage.setItem(
+        "tracker_id",
+        userId
+    )
+
+    localStorage.setItem(
+        "tracker_name",
+        name
+    )
+
+    await supabase
+    .from("users")
+    .insert({
+        id:userId,
+        name:name,
+        room:"NA"
+    })
+
+    userName = name
+
+    start()
+}
+
+window.join = join
+
+async function start(){
+
+    document.getElementById(
+        "joinSection"
+    ).style.display="none"
+
+    document.getElementById(
+        "mainSection"
+    ).style.display="block"
+
+    document.getElementById(
+        "welcome"
+    ).textContent =
+    "Hello, " + userName
+
+    loadRooms()
+    loadCurrentRoom()
+
+    supabase
+    .channel("rooms")
+    .on(
+        "postgres_changes",
+        {
+            event:"*",
+            schema:"public",
+            table:"rooms"
+        },
+        loadRooms
+    )
+    .subscribe()
+}
+
+async function loadRooms(){
+
+    const {data} =
+    await supabase
+    .from("rooms")
+    .select("*")
+    .order("room_name")
+
+    const div =
+    document.getElementById("rooms")
+
+    div.innerHTML=""
+
+    data.forEach(room=>{
+
+        const btn =
+        document.createElement("button")
+
+        btn.className="roomBtn"
+
+        btn.textContent =
+        room.room_name
+
+        btn.onclick=
+        ()=>changeRoom(
+            room.room_name
+        )
+
+        div.appendChild(btn)
+    })
+}
+
+async function changeRoom(room){
+
+    await supabase
+    .from("users")
+    .update({
+        room:room,
+        last_seen:new Date()
+    })
+    .eq("id",userId)
+
+    document.getElementById(
+        "currentRoom"
+    ).textContent = room
+}
+
+async function loadCurrentRoom(){
+
+    const {data} =
+    await supabase
+    .from("users")
+    .select("room")
+    .eq("id",userId)
+    .single()
+
+    if(data){
+        document.getElementById(
+            "currentRoom"
+        ).textContent =
+        data.room
+    }
+}
+
+</script>
+</body>
+</html>
